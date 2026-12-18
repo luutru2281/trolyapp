@@ -75,7 +75,7 @@ class VoiceService : Service() {
         greet = p.getString("greet", "")!!.ifBlank { "Dạ, mình đây" }
         apps = p.getString("apps", Def.APPS)!!.lines().mapNotNull { val x = it.split("=", limit = 2)
             if (x.size == 2 && x[0].isNotBlank() && x[1].isNotBlank()) x[0].trim().lowercase() to x[1].trim() else null }.toMap()
-        val model = Model(copyAssets("model-vn")); val spk = SpkModel(copyAssets("model-spk"))
+        val model = Model(copyAssets("model-vn")); val spk = SpeakerModel(copyAssets("model-spk"))
         val wake = Recognizer(model, 16000f, "[\"$name\", \"[unk]\"]").also { it.setSpeakerModel(spk) }
         val cmd = Recognizer(model, 16000f).also { it.setSpeakerModel(spk) }
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
