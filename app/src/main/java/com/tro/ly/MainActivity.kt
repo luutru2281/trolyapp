@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var st: TextView
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
             l.addView(sb); return sb
         }
         lab("CÀI ĐẶT").textSize = 20f
+        st = lab("")
         lab("Tên trợ lý (từ tiếng Việt phổ thông)"); val name = edit(p.getString("name", "")!!, "ví dụ: bống")
         lab("Câu trả lời khi được gọi tên"); val greet = edit(p.getString("greet", "Dạ, mình đây")!!, "Dạ, mình đây")
         val thr = seek(30, 80, (p.getFloat("thr", 0.55f) * 100).toInt()) { "Độ khắt khe nhận giọng chủ: $it (thấp = chặt hơn, dễ từ chối)" }
@@ -47,8 +49,14 @@ class MainActivity : Activity() {
         btn("1) Thu giọng chủ nhân (đọc tên 5 lần)") { startForegroundService(Intent(this, VoiceService::class.java).setAction("ENROLL")) }
         btn("2) Cấp quyền Trợ năng") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         btn("3) Tắt tối ưu pin cho app") { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        btn("4) Cấp quyền hiển thị trên ứng dụng khác") { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
         btn("Bật nghe") { startForegroundService(Intent(this, VoiceService::class.java)) }
         btn("Dừng nghe") { stopService(Intent(this, VoiceService::class.java)) }
         setContentView(ScrollView(this).apply { addView(l) })
+    }
+    override fun onResume() {
+        super.onResume()
+        st.text = "Trợ năng: " + (if (ControlService.inst != null) "ĐÃ BẬT" else "CHƯA BẬT") +
+            "\nHiển thị trên app khác: " + (if (Settings.canDrawOverlays(this)) "ĐÃ BẬT" else "CHƯA BẬT")
     }
 }

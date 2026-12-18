@@ -30,7 +30,7 @@ class VoiceService : Service() {
             .createNotificationChannel(NotificationChannel(ch, "Trợ lý", NotificationManager.IMPORTANCE_LOW))
         val n = Notification.Builder(this, ch).setContentTitle("Trợ lý đang nghe")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).build()
-        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        if (android.os.Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(1, n)
         if (i?.action == "ENROLL") { enrolling = true; samples.clear() }
         if (!running) { running = true; tts = TextToSpeech(this) { tts.language = Locale("vi", "VN") }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -62,10 +62,10 @@ class VoiceService : Service() {
         for (i in a.indices) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i] }
         return 1 - d / (sqrt(x) * sqrt(y))
     }
-    private fun isOwner(j: JSONObject): Boolean {
+    private fun isOwner(j: JSONObject, extra: Double = 0.0): Boolean {
         val o = getSharedPreferences("p", 0).getString("owner", null)?.split(",")?.map { it.toDouble() }?.toDoubleArray() ?: return false
         val v = vec(j) ?: return false
-        return dist(o, v) < THR
+        return dist(o, v) < THR + extra
     }
 
     private fun loop() {
@@ -101,14 +101,18 @@ class VoiceService : Service() {
                 } else if (text.contains(name) && isOwner(j)) {
                     cmdMode = true; deadline = System.currentTimeMillis() + wait; cmd.reset(); say(greet)
                 }
-            } else if (isOwner(j)) { run(text); if (!pendingSend) cmdMode = false else deadline = System.currentTimeMillis() + 12000 }
+            } else if (isOwner(j, 0.15)) { run(text); if (!pendingSend) cmdMode = false else deadline = System.currentTimeMillis() + 12000 }
+            else say("Mình không nhận ra giọng bạn, hãy nói lại")
         }
         rec.stop(); rec.release()
     }
 
     private fun key(k: Int) { val a = getSystemService(AUDIO_SERVICE) as AudioManager
         a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, k)); a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, k)) }
-    private fun open(pkg: String) { packageManager.getLaunchIntentForPackage(pkg)?.let {
+    private fun needOverlay(): Boolean {
+        if (android.provider.Settings.canDrawOverlays(this)) return false
+        say("Bạn cần bật quyền Hiển thị trên ứng dụng khác cho app này"); return true }
+    private fun open(pkg: String) { if (needOverlay()) return; packageManager.getLaunchIntentForPackage(pkg)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(it); say("Đã mở") } ?: say("Máy chưa cài app này") }
 
     private fun run(orig: String) {
@@ -117,23 +121,25 @@ class VoiceService : Service() {
             pendingSend && (c == "gui" || c.startsWith("gui ")) -> { pendingSend = false
                 say(if (acc?.send() == true) "Đã gửi" else "Mình không tìm thấy nút gửi") }
             pendingSend && (c.startsWith("huy") || c.startsWith("khong")) -> { pendingSend = false; say("Đã hủy, chưa gửi") }
-            c.startsWith("tra loi ") -> {
-                val t = orig.split(" ").drop(2).joinToString(" ")
-                if (acc?.fill(t) == true) { pendingSend = true; say("Bạn muốn gửi: $t. Nói gửi để gửi, hoặc hủy.") }
-                else say("Mình chưa điền được. Hãy mở khung chat và bật quyền trợ năng.") }
+            c.contains("tra loi") -> {
+                val ix = maxOf(0, c.split(" ").indexOf("tra")); val t = orig.split(" ").drop(ix + 2).joinToString(" ")
+                if (acc == null) say("Chưa bật quyền Trợ năng cho app")
+                else if (t.isBlank()) say("Bạn muốn trả lời gì?")
+                else if (acc.fill(t)) { pendingSend = true; say("Bạn muốn gửi: $t. Nói gửi để gửi, hoặc hủy.") }
+                else say("Mình không thấy ô soạn tin. Hãy mở sẵn khung chat Zalo.") }
             "bai ke" in c || "tiep theo" in c -> key(KeyEvent.KEYCODE_MEDIA_NEXT)
             "bai truoc" in c -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
             "tam dung" in c || c.startsWith("dung") -> key(KeyEvent.KEYCODE_MEDIA_PAUSE)
             c.startsWith("phat") -> key(KeyEvent.KEYCODE_MEDIA_PLAY)
             "tang am" in c -> (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
             "giam am" in c -> (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
-            c.startsWith("mo ") -> { val k = c.removePrefix("mo ").trim()
+            c.startsWith("mo ") || c.contains(" mo ") -> { val k = c.substringAfter("mo ").trim()
                 val pkg = apps.entries.firstOrNull { k.startsWith(norm(it.key)) }?.value
                 if (pkg != null) open(pkg) else say("Mình chưa biết app này") }
-            c.startsWith("tim ") -> { val q = orig.split(" ").drop(1).joinToString(" ")
+            c.startsWith("tim ") -> { if (needOverlay()) return; val q = orig.split(" ").drop(1).joinToString(" ")
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))
                     .setPackage("com.google.android.youtube").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); say("Đang tìm $q") }
-            else -> say("Mình chưa hiểu")
+            else -> say("Mình nghe là $orig, nhưng chưa hiểu lệnh")
         }
     }
 }

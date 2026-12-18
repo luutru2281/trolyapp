@@ -23,7 +23,7 @@ class ControlService : AccessibilityService() {
     }
     // Điền văn bản vào ô soạn tin (không tự gửi)
     fun fill(text: String): Boolean {
-        val box = find(rootInActiveWindow) { it.isEditable && (it.className?.contains("EditText") == true) } ?: return false
+        val box = find(rootInActiveWindow) { it.isEditable || it.actionList.any { a -> a.id == N.ACTION_SET_TEXT } } ?: return false
         val b = Bundle(); b.putCharSequence(N.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         return box.performAction(N.ACTION_SET_TEXT, b)
     }
