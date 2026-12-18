@@ -2,5 +2,6 @@
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
+    android:accessibilityFlags="flagReportViewIds"
     android:packageNames="com.zing.zalo,com.google.android.youtube,com.zing.mp3,com.spotify.music"
     android:description="@string/desc"/>

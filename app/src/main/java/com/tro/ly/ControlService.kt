@@ -7,14 +7,17 @@ import android.view.accessibility.AccessibilityNodeInfo as N
 class ControlService : AccessibilityService() {
     companion object { var inst: ControlService? = null }
     override fun onServiceConnected() { inst = this; applyAllowed() }
-    fun applyAllowed() {
-        val l = getSharedPreferences("p", 0).getString("allow", Def.ALLOW)!!.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        serviceInfo = serviceInfo.apply { packageNames = (if (l.isEmpty()) listOf("none.none") else l).toTypedArray() }
-    }
+    override fun onUnbind(intent: android.content.Intent?): Boolean { inst = null; return super.onUnbind(intent) }
     override fun onDestroy() { inst = null; super.onDestroy() }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
+    fun applyAllowed() {
+        val info = serviceInfo ?: return
+        val l = getSharedPreferences("p", 0).getString("allow", Def.ALLOW)!!.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        info.packageNames = (if (l.isEmpty()) listOf("none.none") else l).toTypedArray()
+        serviceInfo = info
+    }
     private fun find(n: N?, ok: (N) -> Boolean): N? {
         if (n == null) return null
         if (ok(n)) return n
@@ -29,11 +32,14 @@ class ControlService : AccessibilityService() {
     }
     // Chỉ gọi khi chủ nhân đã nói "gửi"
     fun send(): Boolean {
-        val re = Regex("(?i)^(gửi|send)$")
-        val btn = find(rootInActiveWindow) { n ->
-            n.isClickable && re.matches((n.contentDescription ?: n.text ?: "").toString().trim())
-        } ?: return false
-        return btn.performAction(N.ACTION_CLICK)
+        val root = rootInActiveWindow ?: return false
+        val exact = Regex("(?i)^(gửi|send)$")
+        val bad = Regex("(?i)image|photo|file|sticker|voice|gif|media|attach")
+        var btn = find(root) { n -> n.isClickable && exact.matches((n.contentDescription ?: n.text ?: "").toString().trim()) }
+        if (btn == null) btn = find(root) { n ->
+            val id = n.viewIdResourceName ?: ""
+            n.isClickable && id.contains("send", true) && !bad.containsMatchIn(id) }
+        return btn?.performAction(N.ACTION_CLICK) == true
     }
 }
 
