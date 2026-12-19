@@ -1,20 +1,29 @@
 package com.tro.ly
 import android.accessibilityservice.AccessibilityService
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo as N
 
 class ControlService : AccessibilityService() {
-    companion object { var inst: ControlService? = null }
+    companion object {
+        var inst: ControlService? = null
+        @Volatile var lastPkg: String? = null
+        @Volatile var lastTime = 0L
+    }
     override fun onServiceConnected() { inst = this; applyAllowed() }
     override fun onUnbind(intent: android.content.Intent?): Boolean { inst = null; return super.onUnbind(intent) }
     override fun onDestroy() { inst = null; super.onDestroy() }
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e != null && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            lastPkg = e.packageName?.toString(); lastTime = System.currentTimeMillis()
+        }
+    }
     override fun onInterrupt() {}
 
     fun applyAllowed() {
         val info = serviceInfo ?: return
-        val l = getSharedPreferences("p", 0).getString("allow", Def.ALLOW)!!.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val l = Def.sel(getSharedPreferences("p", 0)).keys.toList()
         info.packageNames = (if (l.isEmpty()) listOf("none.none") else l).toTypedArray()
         serviceInfo = info
     }
@@ -44,6 +53,8 @@ class ControlService : AccessibilityService() {
 }
 
 object Def {
-    const val APPS = "youtube=com.google.android.youtube\nzalo=com.zing.zalo\nnhac=com.zing.mp3"
-    const val ALLOW = "com.zing.zalo\ncom.google.android.youtube\ncom.zing.mp3\ncom.spotify.music"
+    const val DEFSEL = "com.zing.zalo=\ncom.google.android.youtube=\ncom.zing.mp3=\ncom.spotify.music="
+    // Danh sách app được tích chọn: gói app -> tên gọi riêng của chủ nhân
+    fun sel(p: SharedPreferences): Map<String, String> = p.getString("sel", DEFSEL)!!.lines().mapNotNull {
+        val i = it.indexOf('='); if (i > 0) it.substring(0, i).trim() to it.substring(i + 1).trim() else null }.toMap()
 }
